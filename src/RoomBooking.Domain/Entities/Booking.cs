@@ -26,6 +26,30 @@ public class Booking
             _ => false
         };
     }
+
+    private void ChangeStatus(BookingStatusEnum newStatus)
+    {
+        if (!IsValidTransition(Status, newStatus))
+            throw new InvalidOperationException($"Invalid status transition from {Status} to {newStatus}.");
+
+        Status = newStatus;
+    }
+
+    public void ConfirmBooking()
+    {
+        EnsureDraft();
+        if(BookingRooms.Count == 0)
+            throw new InvalidOperationException("Cannot confirm a booking without any rooms.");
+
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras);
+        ChangeStatus(BookingStatusEnum.Confirmed);
+        TotalPrice = totalPrice;
+    }
+
+    public void CheckIn() => ChangeStatus(BookingStatusEnum.CheckIn);
+
+    public void CheckOut() => ChangeStatus(BookingStatusEnum.CheckOut);
+
     #endregion
 
     #region Navigation properties
@@ -45,6 +69,9 @@ public class Booking
         StayDates stayDates,
         GuestCounts guestDetails)  
     {
+        if (guestId <= 0)
+            throw new ArgumentException("Guest ID must be a positive integer.", nameof(guestId));
+
         ArgumentNullException.ThrowIfNull(stayDates);
         ArgumentNullException.ThrowIfNull(guestDetails);
 
@@ -87,6 +114,132 @@ public class Booking
             ? BookingSettlementStatus.Unpaid
             : BookingSettlementStatus.PartiallyPaid;
     }
+
+    public void ChangeStayPeriod(StayDates newStayDates)
+    {
+        EnsureDraft();
+        ArgumentNullException.ThrowIfNull(newStayDates);
+
+        var totalPrice = CalculateTotalPrice(newStayDates, _bookingRooms, _bookingExtras);
+        StayDates = newStayDates;
+        TotalPrice = totalPrice;
+    }
+    public void ChangeGuestCounts(GuestCounts newGuestCounts)
+    {
+        EnsureDraft();
+        ArgumentNullException.ThrowIfNull(newGuestCounts);
+
+        GuestDetails = newGuestCounts;
+    }
+    public void AddRoom(BookingRoom bookingRoom)
+    {
+        EnsureDraft();
+        ArgumentNullException.ThrowIfNull(bookingRoom);
+        if (bookingRoom.RoomId <= 0)
+            throw new ArgumentException("Room ID must be positive.", nameof(bookingRoom));
+        if (bookingRoom.PricePerNight < 0)
+            throw new ArgumentException("Nightly price cannot be negative.", nameof(bookingRoom));
+        ValidateLineOwnership(bookingRoom.BookingId);
+
+        if(_bookingRooms.Any(br => br.RoomId == bookingRoom.RoomId))
+            throw new InvalidOperationException($"Room with ID {bookingRoom.RoomId} is already added to the booking.");
+
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms.Append(bookingRoom), _bookingExtras);
+        bookingRoom.BookingId = Id;
+        _bookingRooms.Add(bookingRoom);
+        TotalPrice = totalPrice;
+    }
+
+    public void RemoveRoom(int roomId)
+    {
+        EnsureDraft();
+        var bookingRoom = _bookingRooms.FirstOrDefault(br => br.RoomId == roomId);
+        if (bookingRoom == null)
+            throw new InvalidOperationException($"Room with ID {roomId} is not part of the booking.");
+
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms.Where(room => room != bookingRoom), _bookingExtras);
+        _bookingRooms.Remove(bookingRoom);
+        TotalPrice = totalPrice;
+    }
+
+    public void AddExtra(BookingExtra bookingExtra)
+    {
+        EnsureExtrasCanChange();
+        ArgumentNullException.ThrowIfNull(bookingExtra);
+        if (bookingExtra.ExtraId <= 0)
+            throw new ArgumentException("Extra ID must be positive.", nameof(bookingExtra));
+        if (bookingExtra.UnitPrice < 0)
+            throw new ArgumentException("Unit price cannot be negative.", nameof(bookingExtra));
+        if (bookingExtra.Quantity <= 0)
+            throw new ArgumentException("Quantity must be positive.", nameof(bookingExtra));
+        ValidateLineOwnership(bookingExtra.BookingId);
+
+        if(_bookingExtras.Any(be => be.ExtraId == bookingExtra.ExtraId))
+            throw new InvalidOperationException($"Extra with ID {bookingExtra.ExtraId} is already added to the booking.");
+
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras.Append(bookingExtra));
+        bookingExtra.BookingId = Id;
+        _bookingExtras.Add(bookingExtra);
+        TotalPrice = totalPrice;
+    }
+
+    public void RemoveExtra(int extraId)
+    {
+        EnsureExtrasCanChange();
+        var bookingExtra = _bookingExtras.FirstOrDefault(be => be.ExtraId == extraId);
+        if (bookingExtra == null)
+            throw new InvalidOperationException($"Extra with ID {extraId} is not part of the booking.");
+
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras.Where(extra => extra != bookingExtra));
+        _bookingExtras.Remove(bookingExtra);
+        TotalPrice = totalPrice;
+    }
+
+    public void ChangeExtraQuantity(int extraId, int newQuantity)
+    {
+        EnsureExtrasCanChange();
+        if (newQuantity <= 0)
+            throw new ArgumentException("Quantity must be positive. Use RemoveExtra to remove an extra.", nameof(newQuantity));
+
+        var bookingExtra = _bookingExtras.FirstOrDefault(be => be.ExtraId == extraId);
+        if (bookingExtra == null)
+            throw new InvalidOperationException($"Extra with ID {extraId} is not part of the booking.");
+
+        var roomSubtotal = _bookingRooms.Sum(room => room.PricePerNight * StayDates.Nights);
+        var extraSubtotal = _bookingExtras.Sum(extra => extra.UnitPrice *
+            (extra == bookingExtra ? newQuantity : extra.Quantity));
+        var totalPrice = roomSubtotal + extraSubtotal;
+
+        bookingExtra.Quantity = newQuantity;
+        TotalPrice = totalPrice;
+    }
+
+    private void EnsureDraft()
+    {
+        if (Status != BookingStatusEnum.Draft)
+            throw new InvalidOperationException("Stay dates, guest counts, and rooms can only change while the booking is a draft.");
+    }
+
+    private void EnsureExtrasCanChange()
+    {
+        if (Status is not (BookingStatusEnum.Draft or BookingStatusEnum.Confirmed or BookingStatusEnum.CheckIn))
+            throw new InvalidOperationException("Extras cannot change after checkout.");
+    }
+
+    private void ValidateLineOwnership(int bookingId)
+    {
+        // A zero reference is allowed for a new line; an assigned reference must match this booking.
+        if (bookingId < 0 || (bookingId != 0 && bookingId != Id))
+            throw new ArgumentException("The line belongs to another booking.", nameof(bookingId));
+    }
+
+    private static decimal CalculateTotalPrice(
+        StayDates dates, IEnumerable<BookingRoom> rooms, IEnumerable<BookingExtra> extras)
+    {
+        return rooms.Sum(room => room.PricePerNight * dates.Nights)
+            + extras.Sum(extra => extra.UnitPrice * extra.Quantity);
+    }
+
     #endregion
 
 }
@@ -100,6 +253,9 @@ public record GuestCounts
         if (adults < 1)
             throw new ArgumentException("At least one adult is required for a booking.");
 
+        if(children < 0)
+            throw new ArgumentException("Number of children cannot be negative.");
+
         Adults = adults;
         Children = children;
     }
@@ -108,11 +264,12 @@ public record StayDates
 {
     public DateTime CheckIn { get; }
     public DateTime CheckOut { get; }
+    public int Nights => (CheckOut.Date - CheckIn.Date).Days;
 
     public StayDates(DateTime checkIn, DateTime checkOut)
     {
-        if (checkIn >= checkOut)
-            throw new ArgumentException("Check-in date must be before check-out date.");
+        if (checkIn.Date >= checkOut.Date)
+            throw new ArgumentException("Check-out must be on a later calendar date than check-in.");
 
         CheckIn = checkIn;
         CheckOut = checkOut;
