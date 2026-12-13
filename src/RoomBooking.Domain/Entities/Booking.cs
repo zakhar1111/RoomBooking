@@ -6,7 +6,7 @@ public class Booking
 {
     public int Id { get; private set; }
 
-    public decimal TotalPrice { get; private set; }
+    public Money TotalPrice { get; private set; }
 
     public StayDates StayDates {get; private set; }
     public GuestCounts GuestDetails {get; private set; }
@@ -63,11 +63,19 @@ public class Booking
     #endregion
 
     #region Factory methods
-    private Booking() { } // EF Core requires a parameterless constructor for entity materialization.   
+    private Booking(int guestId, StayDates stayDates, GuestCounts guestDetails, Money totalPrice)
+    {
+        GuestId = guestId;
+        StayDates = stayDates;
+        GuestDetails = guestDetails;
+        TotalPrice = totalPrice;
+        Status = BookingStatusEnum.Draft;
+    }
     public static Booking CreateDraftBooking(
         int guestId, 
         StayDates stayDates,
-        GuestCounts guestDetails)  
+        GuestCounts guestDetails,
+        string currency = "CAD")
     {
         if (guestId <= 0)
             throw new ArgumentException("Guest ID must be a positive integer.", nameof(guestId));
@@ -75,13 +83,7 @@ public class Booking
         ArgumentNullException.ThrowIfNull(stayDates);
         ArgumentNullException.ThrowIfNull(guestDetails);
 
-        return new Booking
-        {
-            GuestId = guestId,
-            StayDates = stayDates,
-            GuestDetails = guestDetails,
-            Status = BookingStatusEnum.Draft
-        };
+        return new Booking(guestId, stayDates, guestDetails, new Money(0, currency));
     }
     #endregion
 
@@ -96,11 +98,15 @@ public class Booking
         if (Id == default)
             throw new InvalidOperationException("A booking must have an assigned ID before calculating its payment balance.");
 
-        var netPaid = payments
-            .Where(payment => payment.BookingId == Id && payment.Status == PayStatusEnum.Paid)
-            .Sum(payment => payment.Amount);
+        decimal netPaid = 0;
+        foreach (var payment in payments.Where(payment => payment.BookingId == Id && payment.Status == PayStatusEnum.Paid))
+        {
+            var paidAmount = new Money(payment.Amount, payment.Currency);
+            EnsureCurrency(paidAmount);
+            netPaid += paidAmount.Amount;
+        }
 
-        return TotalPrice - netPaid;
+        return TotalPrice.Amount - netPaid;
     }
 
     public BookingSettlementStatus GetSettlementStatus(IEnumerable<Payment> payments)
@@ -110,7 +116,7 @@ public class Booking
         if (balanceDue <= 0)
             return BookingSettlementStatus.FullyPaid;
 
-        return balanceDue >= TotalPrice
+        return balanceDue >= TotalPrice.Amount
             ? BookingSettlementStatus.Unpaid
             : BookingSettlementStatus.PartiallyPaid;
     }
@@ -131,21 +137,17 @@ public class Booking
 
         GuestDetails = newGuestCounts;
     }
-    public void AddRoom(BookingRoom bookingRoom)
+    public void AddRoom(int roomId, Money pricePerNight)
     {
         EnsureDraft();
-        ArgumentNullException.ThrowIfNull(bookingRoom);
-        if (bookingRoom.RoomId <= 0)
-            throw new ArgumentException("Room ID must be positive.", nameof(bookingRoom));
-        if (bookingRoom.PricePerNight < 0)
-            throw new ArgumentException("Nightly price cannot be negative.", nameof(bookingRoom));
-        ValidateLineOwnership(bookingRoom.BookingId);
+        ArgumentNullException.ThrowIfNull(pricePerNight);
+        EnsureCurrency(pricePerNight);
+        var bookingRoom = new BookingRoom(this, roomId, pricePerNight);
 
         if(_bookingRooms.Any(br => br.RoomId == bookingRoom.RoomId))
             throw new InvalidOperationException($"Room with ID {bookingRoom.RoomId} is already added to the booking.");
 
         var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms.Append(bookingRoom), _bookingExtras);
-        bookingRoom.BookingId = Id;
         _bookingRooms.Add(bookingRoom);
         TotalPrice = totalPrice;
     }
@@ -162,23 +164,17 @@ public class Booking
         TotalPrice = totalPrice;
     }
 
-    public void AddExtra(BookingExtra bookingExtra)
+    public void AddExtra(int extraId, Money unitPrice, int quantity)
     {
         EnsureExtrasCanChange();
-        ArgumentNullException.ThrowIfNull(bookingExtra);
-        if (bookingExtra.ExtraId <= 0)
-            throw new ArgumentException("Extra ID must be positive.", nameof(bookingExtra));
-        if (bookingExtra.UnitPrice < 0)
-            throw new ArgumentException("Unit price cannot be negative.", nameof(bookingExtra));
-        if (bookingExtra.Quantity <= 0)
-            throw new ArgumentException("Quantity must be positive.", nameof(bookingExtra));
-        ValidateLineOwnership(bookingExtra.BookingId);
+        ArgumentNullException.ThrowIfNull(unitPrice);
+        EnsureCurrency(unitPrice);
+        var bookingExtra = new BookingExtra(this, extraId, unitPrice, quantity);
 
         if(_bookingExtras.Any(be => be.ExtraId == bookingExtra.ExtraId))
             throw new InvalidOperationException($"Extra with ID {bookingExtra.ExtraId} is already added to the booking.");
 
         var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras.Append(bookingExtra));
-        bookingExtra.BookingId = Id;
         _bookingExtras.Add(bookingExtra);
         TotalPrice = totalPrice;
     }
@@ -205,12 +201,11 @@ public class Booking
         if (bookingExtra == null)
             throw new InvalidOperationException($"Extra with ID {extraId} is not part of the booking.");
 
-        var roomSubtotal = _bookingRooms.Sum(room => room.PricePerNight * StayDates.Nights);
-        var extraSubtotal = _bookingExtras.Sum(extra => extra.UnitPrice *
-            (extra == bookingExtra ? newQuantity : extra.Quantity));
-        var totalPrice = roomSubtotal + extraSubtotal;
+        var replacement = new BookingExtra(this, bookingExtra.ExtraId, bookingExtra.UnitPrice, newQuantity);
+        var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms,
+            _bookingExtras.Select(extra => extra == bookingExtra ? replacement : extra));
 
-        bookingExtra.Quantity = newQuantity;
+        _bookingExtras[_bookingExtras.IndexOf(bookingExtra)] = replacement;
         TotalPrice = totalPrice;
     }
 
@@ -226,24 +221,45 @@ public class Booking
             throw new InvalidOperationException("Extras cannot change after checkout.");
     }
 
-    private void ValidateLineOwnership(int bookingId)
+    private void EnsureCurrency(Money money)
     {
-        // A zero reference is allowed for a new line; an assigned reference must match this booking.
-        if (bookingId < 0 || (bookingId != 0 && bookingId != Id))
-            throw new ArgumentException("The line belongs to another booking.", nameof(bookingId));
+        if (money.Currency != TotalPrice.Currency)
+            throw new ArgumentException($"Expected {TotalPrice.Currency}, received {money.Currency}.", nameof(money));
     }
 
-    private static decimal CalculateTotalPrice(
+    private Money CalculateTotalPrice(
         StayDates dates, IEnumerable<BookingRoom> rooms, IEnumerable<BookingExtra> extras)
     {
-        return rooms.Sum(room => room.PricePerNight * dates.Nights)
-            + extras.Sum(extra => extra.UnitPrice * extra.Quantity);
+        var amount = rooms.Sum(room => room.PricePerNight.Amount * dates.Nights)
+            + extras.Sum(extra => extra.UnitPrice.Amount * extra.Quantity);
+        return new Money(amount, TotalPrice.Currency);
     }
 
     #endregion
 
 }
-public record GuestCounts
+public sealed record Money
+{
+    public decimal Amount { get; }
+    public string Currency { get; }
+
+    public Money(decimal amount, string currency)
+    {
+        if (amount < 0)
+            throw new ArgumentException("Amount cannot be negative.", nameof(amount));
+
+        if (string.IsNullOrWhiteSpace(currency))
+            throw new ArgumentException("Currency cannot be null or whitespace.", nameof(currency));
+
+        Amount = amount;
+        var normalized = currency.Trim().ToUpperInvariant();
+        if (normalized.Length != 3 || normalized.Any(character => character is < 'A' or > 'Z'))
+            throw new ArgumentException("Currency must be a three-letter code.", nameof(currency));
+
+        Currency = normalized;
+    }
+}
+public sealed record GuestCounts
 {
     public int Adults { get; }
     public int Children { get; } 
@@ -260,7 +276,7 @@ public record GuestCounts
         Children = children;
     }
 }
-public record StayDates
+public sealed record StayDates
 {
     public DateTime CheckIn { get; }
     public DateTime CheckOut { get; }
