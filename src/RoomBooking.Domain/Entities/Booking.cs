@@ -9,7 +9,7 @@ public class Booking
     public decimal TotalPrice { get; private set; }
 
     public StayDates StayDates {get; private set; }
-    public GuestDetails GuestDetails {get; private set; }
+    public GuestCounts GuestDetails {get; private set; }
 
     public int GuestId { get; private set; } //FK
 
@@ -43,7 +43,7 @@ public class Booking
     public static Booking CreateDraftBooking(
         int guestId, 
         StayDates stayDates,
-        GuestDetails guestDetails)  
+        GuestCounts guestDetails)  
     {
         ArgumentNullException.ThrowIfNull(stayDates);
         ArgumentNullException.ThrowIfNull(guestDetails);
@@ -90,12 +90,12 @@ public class Booking
     #endregion
 
 }
-public record GuestDetails
+public record GuestCounts
 {
-    public int Adults { get; init; }
-    public int Children { get; init; }  
+    public int Adults { get; }
+    public int Children { get; } 
 
-    public GuestDetails(int adults, int children)
+    public GuestCounts(int adults, int children)
     {
         if (adults < 1)
             throw new ArgumentException("At least one adult is required for a booking.");
@@ -106,8 +106,8 @@ public record GuestDetails
 }
 public record StayDates
 {
-    public DateTime CheckIn { get; init; }
-    public DateTime CheckOut { get; init; }
+    public DateTime CheckIn { get; }
+    public DateTime CheckOut { get; }
 
     public StayDates(DateTime checkIn, DateTime checkOut)
     {
