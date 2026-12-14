@@ -40,4 +40,24 @@ public class PaymentTests
         Assert.Empty(typeof(Payment).GetConstructors());
         Assert.All(typeof(Payment).GetProperties(), property => Assert.False(property.SetMethod?.IsPublic));
     }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(999)]
+    public void Factory_rejects_undefined_statuses(int status)
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => Payment.Create(
+            new Money(100, "CAD"), new DateTime(2027, 1, 1), 42, (PayStatusEnum)status));
+        Assert.Equal("status", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(PayStatusEnum.Created)]
+    [InlineData(PayStatusEnum.Authorized)]
+    [InlineData(PayStatusEnum.Paid)]
+    [InlineData(PayStatusEnum.Failed)]
+    [InlineData(PayStatusEnum.Refunded)]
+    [InlineData(PayStatusEnum.Canceled)]
+    public void Factory_accepts_defined_statuses(PayStatusEnum status) =>
+        Assert.Equal(status, Payment.Create(new Money(100, "CAD"), new DateTime(2027, 1, 1), 42, status).Status);
 }

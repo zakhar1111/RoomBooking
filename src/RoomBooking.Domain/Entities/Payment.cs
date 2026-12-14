@@ -20,6 +20,8 @@ public class Payment
             throw new ArgumentNullException(nameof(amount), "Amount cannot be null.");
         if (bookingId <= 0)
             throw new ArgumentException("Booking ID must be positive.", nameof(bookingId));
+        if (!Enum.IsDefined(status))
+            throw new ArgumentOutOfRangeException(nameof(status), status, "Undefined payment status.");
         return new Payment
         {
             Amount = amount,

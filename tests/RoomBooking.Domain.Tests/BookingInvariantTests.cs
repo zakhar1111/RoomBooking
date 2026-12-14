@@ -291,13 +291,17 @@ public class BookingInvariantTests
             Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Authorized),
             Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Failed)
         };
+        for (var index = 0; index < payments.Count; index++)
+            typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(payments[index], index + 1);
         Assert.Equal(BookingSettlementStatus.Unpaid, booking.GetSettlementStatus(payments));
         var successful = Payment.Create(new Money(100, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
         payments.Add(successful);
+        typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(successful, 4);
         Assert.Equal(200m, booking.GetBalanceDue(payments));
         Assert.Equal(BookingSettlementStatus.PartiallyPaid, booking.GetSettlementStatus(payments));
         successful = Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
         payments[3] = successful;
+        typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(successful, 4);
         Assert.Equal(BookingSettlementStatus.FullyPaid, booking.GetSettlementStatus(payments));
         booking.ConfirmBooking();
         booking.AddExtra(20, new Money(50, "CAD"), 1);
@@ -306,11 +310,14 @@ public class BookingInvariantTests
         Assert.Equal(BookingSettlementStatus.PartiallyPaid, booking.GetSettlementStatus(payments));
         // Replace history snapshots; Payment currently exposes no lifecycle mutation methods.
         payments[3] = Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Refunded);
+        typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(payments[3], 4);
         Assert.Equal(350m, booking.GetBalanceDue(payments));
         payments[3] = Payment.Create(new Money(400, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
+        typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(payments[3], 4);
         Assert.Equal(-50m, booking.GetBalanceDue(payments));
         Assert.Equal(BookingSettlementStatus.FullyPaid, booking.GetSettlementStatus(payments));
         payments[3] = Payment.Create(new Money(400, "USD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
+        typeof(Payment).GetProperty(nameof(Payment.Id))!.SetValue(payments[3], 4);
         UnchangedAfter<ArgumentException>(booking, () => booking.GetBalanceDue(payments));
         UnchangedAfter<ArgumentException>(booking, () => booking.GetSettlementStatus(payments));
     }

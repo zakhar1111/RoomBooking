@@ -61,13 +61,30 @@ The following are sandbox policy choices:
 
 ## Settlement
 
-- Callers supply complete payment history. Only matching Paid transactions count;
-  Authorized, Failed, Created, Canceled, and fully Refunded payments contribute zero.
+- Callers supply exactly one current record for each relevant payment transaction,
+  representing its latest state. Include every transaction needed to calculate the
+  booking's net payment. Historical state snapshots and ledger events are not valid
+  inputs. The caller/application query is responsible for completeness; the domain
+  cannot detect missing transactions or verify that a single record is the latest.
+- Every matching transaction must have an assigned positive integer Payment.Id.
+  New payments retain ID zero until persistence assigns their identity and cannot
+  yet participate in settlement. No deduplication by amount, date, or booking ID is
+  performed: distinct transactions can share those values.
+- Duplicate matching Payment.Id values are rejected, including repeated references,
+  separate objects with the same identity, and conflicting Paid/Refunded snapshots.
+  Only supply the latest snapshot, not both. Duplicate detection covers every status.
+  Records for other bookings are ignored before identity and currency validation;
+  null elements are rejected. No inputs or aggregate state are changed by calculation.
+- Only matching Paid transactions count; Authorized, Failed, Created, Canceled,
+  and fully Refunded payments contribute zero. Refund means replacing the current
+  record of the original payment with its Refunded state, not adding a refund entry.
 - Create payments through `Payment.Create(amount, payAt, bookingId, status)` with a
   Money amount and a positive booking reference. Payment properties have private
   setters; callers cannot directly change the amount, booking reference, or status.
   Currency comes from Payment.Amount.Currency, with no separate payment currency
   property or default. Money rejects negative payment amounts at construction.
+- Payment.Create rejects undefined enum values. This validates status vocabulary;
+  enforcing payment lifecycle transitions remains a separate task.
 - Balance due = TotalPrice.Amount − net paid, in TotalPrice.Currency. Balance due
   remains a signed decimal because Money represents nonnegative charges. A negative
   balance represents overpayment.

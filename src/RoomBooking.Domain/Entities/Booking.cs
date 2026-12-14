@@ -87,7 +87,8 @@ public class Booking
     #endregion
 
     #region Behaviour Commands
-    // Requires an assigned booking ID and the complete payment history for this booking.
+    // Supply exactly one latest-state record per transaction, with assigned booking/payment IDs.
+    // The caller must load all relevant transactions; historical snapshots/ledger events are not supported.
     // Refunded means fully refunded; only Paid transactions contribute to the balance.
     // A negative balance represents an overpayment.
     public decimal GetBalanceDue(IEnumerable<Payment> payments)
@@ -97,9 +98,21 @@ public class Booking
         if (Id == default)
             throw new InvalidOperationException("A booking must have an assigned ID before calculating its payment balance.");
 
+        var transactionIds = new HashSet<int>();
         decimal netPaid = 0;
-        foreach (var payment in payments.Where(payment => payment.BookingId == Id && payment.Status == PayStatusEnum.Paid))
+        foreach (var payment in payments)
         {
+            if (payment is null)
+                throw new ArgumentException("Payment records cannot be null.", nameof(payments));
+            if (payment.BookingId != Id)
+                continue;
+            if (payment.Id <= 0)
+                throw new ArgumentException("Payment records must have assigned positive IDs.", nameof(payments));
+            if (!transactionIds.Add(payment.Id))
+                throw new ArgumentException($"Duplicate payment transaction ID {payment.Id}. Supply its latest state only.", nameof(payments));
+            if (payment.Status != PayStatusEnum.Paid)
+                continue;
+
             EnsureCurrency(payment.Amount);
             netPaid += payment.Amount.Amount;
         }
