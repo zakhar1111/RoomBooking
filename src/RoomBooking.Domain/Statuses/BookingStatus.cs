@@ -2,8 +2,8 @@
 
 public enum BookingStatusEnum
 {
-    Confirmed,
-    CheckIn,
-    CheckOut,
-    Draft
+    Confirmed = 0,
+    CheckedIn = 1,
+    CheckedOut = 2,
+    Draft = 3
 }

@@ -7,5 +7,5 @@ public enum PayStatusEnum
     Paid,
     Failed,
     Refunded,
-    Canceled = 9
+    Canceled
 }

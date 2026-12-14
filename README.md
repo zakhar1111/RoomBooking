@@ -4,6 +4,7 @@ Rooms Booking service
 - [Requirements](requirements.md)
 - [Use cases](use_cases.md)
 - [Data Design](data_design.md)
+- [Booking rules and sandbox assumptions](booking_rules.md)
 - State Machine
 - Aggregates
 - Rich domain model
