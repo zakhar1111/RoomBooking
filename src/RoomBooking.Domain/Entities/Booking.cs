@@ -7,13 +7,13 @@ public class Booking
     public int Id { get; private set; }
 
     public Money TotalPrice { get; private set; }
-    public StayDates StayDates {get; private set; }
-    public GuestCounts GuestDetails {get; private set; }
+    public StayDates StayDates { get; private set; }
+    public GuestCounts GuestDetails { get; private set; }
 
     public int GuestId { get; private set; } //FK
 
     #region Booking lifecycle
-    public BookingStatusEnum Status { get; private set; } 
+    public BookingStatusEnum Status { get; private set; }
 
     private static bool IsValidTransition(BookingStatusEnum current, BookingStatusEnum next)
     {
@@ -37,7 +37,7 @@ public class Booking
     public void ConfirmBooking()
     {
         EnsureDraft();
-        if(BookingRooms.Count == 0)
+        if (BookingRooms.Count == 0)
             throw new InvalidOperationException("Cannot confirm a booking without any rooms.");
 
         var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras);
@@ -71,7 +71,7 @@ public class Booking
         Status = BookingStatusEnum.Draft;
     }
     public static Booking CreateDraftBooking(
-        int guestId, 
+        int guestId,
         StayDates stayDates,
         GuestCounts guestDetails,
         string currency = "CAD")
@@ -142,7 +142,7 @@ public class Booking
         EnsureCurrency(pricePerNight);
         var bookingRoom = new BookingRoom(this, roomId, pricePerNight);
 
-        if(_bookingRooms.Any(br => br.RoomId == bookingRoom.RoomId))
+        if (_bookingRooms.Any(br => br.RoomId == bookingRoom.RoomId))
             throw new InvalidOperationException($"Room with ID {bookingRoom.RoomId} is already added to the booking.");
 
         var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms.Append(bookingRoom), _bookingExtras);
@@ -169,7 +169,7 @@ public class Booking
         EnsureCurrency(unitPrice);
         var bookingExtra = new BookingExtra(this, extraId, unitPrice, quantity);
 
-        if(_bookingExtras.Any(be => be.ExtraId == bookingExtra.ExtraId))
+        if (_bookingExtras.Any(be => be.ExtraId == bookingExtra.ExtraId))
             throw new InvalidOperationException($"Extra with ID {bookingExtra.ExtraId} is already added to the booking.");
 
         var totalPrice = CalculateTotalPrice(StayDates, _bookingRooms, _bookingExtras.Append(bookingExtra));
@@ -207,6 +207,17 @@ public class Booking
         TotalPrice = totalPrice;
     }
 
+    private Money CalculateTotalPrice(
+        StayDates dates, IEnumerable<BookingRoom> rooms, IEnumerable<BookingExtra> extras)
+    {
+        var amount = rooms.Sum(room => room.PricePerNight.Amount * dates.Nights)
+            + extras.Sum(extra => extra.UnitPrice.Amount * extra.Quantity);
+        return new Money(amount, TotalPrice.Currency);
+    }
+
+    #endregion
+
+    #region Guards
     private void EnsureDraft()
     {
         if (Status != BookingStatusEnum.Draft)
@@ -224,15 +235,5 @@ public class Booking
         if (money.Currency != TotalPrice.Currency)
             throw new ArgumentException($"Expected {TotalPrice.Currency}, received {money.Currency}.", nameof(money));
     }
-
-    private Money CalculateTotalPrice(
-        StayDates dates, IEnumerable<BookingRoom> rooms, IEnumerable<BookingExtra> extras)
-    {
-        var amount = rooms.Sum(room => room.PricePerNight.Amount * dates.Nights)
-            + extras.Sum(extra => extra.UnitPrice.Amount * extra.Quantity);
-        return new Money(amount, TotalPrice.Currency);
-    }
-
     #endregion
-
 }
