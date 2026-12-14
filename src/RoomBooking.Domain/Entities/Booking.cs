@@ -20,8 +20,8 @@ public class Booking
         return current switch
         {
             BookingStatusEnum.Draft => next == BookingStatusEnum.Confirmed,
-            BookingStatusEnum.Confirmed => next == BookingStatusEnum.CheckIn,
-            BookingStatusEnum.CheckIn => next == BookingStatusEnum.CheckOut,
+            BookingStatusEnum.Confirmed => next == BookingStatusEnum.CheckedIn,
+            BookingStatusEnum.CheckedIn => next == BookingStatusEnum.CheckedOut,
             _ => false
         };
     }
@@ -45,9 +45,10 @@ public class Booking
         TotalPrice = totalPrice;
     }
 
-    public void CheckIn() => ChangeStatus(BookingStatusEnum.CheckIn);
+    // Sandbox policy: prior status is the only operational guard; staff control timing externally.
+    public void CheckIn() => ChangeStatus(BookingStatusEnum.CheckedIn);
 
-    public void CheckOut() => ChangeStatus(BookingStatusEnum.CheckOut);
+    public void CheckOut() => ChangeStatus(BookingStatusEnum.CheckedOut);
 
     #endregion
 
@@ -239,7 +240,7 @@ public class Booking
 
     private void EnsureExtrasCanChange()
     {
-        if (Status is not (BookingStatusEnum.Draft or BookingStatusEnum.Confirmed or BookingStatusEnum.CheckIn))
+        if (Status is not (BookingStatusEnum.Draft or BookingStatusEnum.Confirmed or BookingStatusEnum.CheckedIn))
             throw new InvalidOperationException("Extras cannot change after checkout.");
     }
 

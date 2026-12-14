@@ -29,13 +29,36 @@ The following are sandbox policy choices:
 - Stays must span at least one calendar night. Nights are the difference between
   checkout and check-in calendar dates; times do not change the nightly charge.
   Dates are interpreted as hotel-local calendar dates, with checkout excluded.
-- The lifecycle is Draft → Confirmed → CheckIn → CheckOut. Skipping, reversing,
+- The lifecycle is Draft → Confirmed → CheckedIn → CheckedOut. Skipping, reversing,
   or repeating a transition is rejected.
 - Dates, guest counts, and room selection may change only in Draft.
 - Extras may be added, removed, or have quantities changed in Draft, Confirmed,
-  and CheckIn. No such changes are allowed after CheckOut.
-- Confirmation does not require payment. Check-in/out timing, cancellation,
-  availability holds, and refund eligibility remain undefined.
+  and CheckedIn. No such changes are allowed after CheckedOut.
+- Confirmation does not require payment. Cancellation, availability holds, and
+  refund eligibility remain undefined.
+
+### Transition guards
+
+| Operation | From | To | Guards |
+| --- | --- | --- | --- |
+| ConfirmBooking() | Draft | Confirmed | At least one room; total calculation must succeed. Guest reference, dates, counts, prices, and currencies are already validated by creation and mutation methods. |
+| CheckIn() | Confirmed | CheckedIn | Previous status only. |
+| CheckOut() | CheckedIn | CheckedOut | Previous status only. |
+
+All other operation/state combinations are rejected without changing booking
+state. CheckedOut is terminal. Status has a private setter, and the generic
+transition helper is private; callers use the operations listed above.
+
+The explicit sandbox policy for check-in/check-out is **previous status only**.
+Staff control timing externally. These operations do not enforce arrival/departure
+dates, payment settlement, or physical room readiness. This permits immediate
+confirmation, check-in, and checkout regardless of stay dates or unpaid balance.
+Production policies and any coordination with Room or payment processing belong
+to a separate lifecycle task; the current behavior is intentional.
+
+State enum values remain Confirmed=0, CheckedIn=1, CheckedOut=2, Draft=3. Only
+the names of the operational states changed; numeric values are preserved.
+StayDates.CheckIn and StayDates.CheckOut remain date properties, not state names.
 
 ## Prices and currencies
 

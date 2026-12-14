@@ -170,14 +170,14 @@ public class BookingInvariantTests
 
     [Theory]
     [InlineData(BookingStatusEnum.Confirmed)]
-    [InlineData(BookingStatusEnum.CheckIn)]
-    [InlineData(BookingStatusEnum.CheckOut)]
+    [InlineData(BookingStatusEnum.CheckedIn)]
+    [InlineData(BookingStatusEnum.CheckedOut)]
     public void Dates_guests_and_rooms_cannot_change_after_confirmation(BookingStatusEnum status)
     {
         var booking = WithRoom();
         booking.ConfirmBooking();
-        if (status is BookingStatusEnum.CheckIn or BookingStatusEnum.CheckOut) booking.CheckIn();
-        if (status == BookingStatusEnum.CheckOut) booking.CheckOut();
+        if (status is BookingStatusEnum.CheckedIn or BookingStatusEnum.CheckedOut) booking.CheckIn();
+        if (status == BookingStatusEnum.CheckedOut) booking.CheckOut();
         UnchangedAfter<InvalidOperationException>(booking, () => booking.ChangeStayPeriod(booking.StayDates));
         UnchangedAfter<InvalidOperationException>(booking, () => booking.ChangeGuestCounts(new GuestCounts(1, 0)));
         UnchangedAfter<InvalidOperationException>(booking, () => booking.AddRoom(11, new Money(10, "CAD")));
