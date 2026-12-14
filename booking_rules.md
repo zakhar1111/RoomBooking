@@ -63,8 +63,11 @@ The following are sandbox policy choices:
 
 - Callers supply complete payment history. Only matching Paid transactions count;
   Authorized, Failed, Created, Canceled, and fully Refunded payments contribute zero.
-- Payment currency defaults to CAD; callers must explicitly set it for another
-  booking currency. Negative amounts on matching Paid transactions are rejected.
+- Create payments through `Payment.Create(amount, payAt, bookingId, status)` with a
+  Money amount and a positive booking reference. Payment properties have private
+  setters; callers cannot directly change the amount, booking reference, or status.
+  Currency comes from Payment.Amount.Currency, with no separate payment currency
+  property or default. Money rejects negative payment amounts at construction.
 - Balance due = TotalPrice.Amount − net paid, in TotalPrice.Currency. Balance due
   remains a signed decimal because Money represents nonnegative charges. A negative
   balance represents overpayment.

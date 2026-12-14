@@ -4,13 +4,28 @@ using RoomBooking.Domain.Statuses;
 
 public class Payment
 { 
-    public int Id { get; set; }
+    public int Id { get; private set; }
 
-    public decimal Amount { get; set; }
-    public string Currency { get; set; } = "CAD";
-    public DateTime PayAt { get; set; }
+    public Money Amount {get; private set; } = null!;
+    public DateTime PayAt { get; private set; }
 
 
-    public int BookingId { get; set; } //FK
-    public PayStatusEnum Status { get; set; } = PayStatusEnum.Created;
+    public int BookingId { get; private set; } //FK
+    public PayStatusEnum Status { get; private set; }
+
+    private Payment() { } // For EF Core
+    public static Payment Create(Money amount, DateTime payAt, int bookingId, PayStatusEnum status)
+    {
+        if (amount == null)
+            throw new ArgumentNullException(nameof(amount), "Amount cannot be null.");
+        if (bookingId <= 0)
+            throw new ArgumentException("Booking ID must be positive.", nameof(bookingId));
+        return new Payment
+        {
+            Amount = amount,
+            PayAt = payAt,
+            BookingId = bookingId,
+            Status = status
+        };
+    }
 }

@@ -275,7 +275,7 @@ public class BookingInvariantTests
     public void Unassigned_booking_cannot_calculate_settlement()
     {
         var booking = WithRoom();
-        var payments = new[] { new Payment { Amount = 300m, Status = PayStatusEnum.Paid } };
+        var payments = new[] { Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid) };
         UnchangedAfter<InvalidOperationException>(booking, () => booking.GetBalanceDue(payments));
         UnchangedAfter<InvalidOperationException>(booking, () => booking.GetSettlementStatus(payments));
     }
@@ -287,29 +287,30 @@ public class BookingInvariantTests
         AssignId(booking, 42);
         var payments = new List<Payment>
         {
-            new() { BookingId = 43, Amount = 300, Status = PayStatusEnum.Paid, Currency = "USD" },
-            new() { BookingId = 42, Amount = 300, Status = PayStatusEnum.Authorized },
-            new() { BookingId = 42, Amount = 300, Status = PayStatusEnum.Failed }
+            Payment.Create(new Money(300, "USD"), new DateTime(2027, 1, 1), 43, PayStatusEnum.Paid),
+            Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Authorized),
+            Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Failed)
         };
         Assert.Equal(BookingSettlementStatus.Unpaid, booking.GetSettlementStatus(payments));
-        var successful = new Payment { BookingId = 42, Amount = 100, Status = PayStatusEnum.Paid };
+        var successful = Payment.Create(new Money(100, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
         payments.Add(successful);
         Assert.Equal(200m, booking.GetBalanceDue(payments));
         Assert.Equal(BookingSettlementStatus.PartiallyPaid, booking.GetSettlementStatus(payments));
-        successful.Amount = 300;
+        successful = Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
+        payments[3] = successful;
         Assert.Equal(BookingSettlementStatus.FullyPaid, booking.GetSettlementStatus(payments));
         booking.ConfirmBooking();
         booking.AddExtra(20, new Money(50, "CAD"), 1);
         Assert.Equal(PayStatusEnum.Paid, successful.Status);
         Assert.Equal(50m, booking.GetBalanceDue(payments));
         Assert.Equal(BookingSettlementStatus.PartiallyPaid, booking.GetSettlementStatus(payments));
-        successful.Status = PayStatusEnum.Refunded;
+        // Replace history snapshots; Payment currently exposes no lifecycle mutation methods.
+        payments[3] = Payment.Create(new Money(300, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Refunded);
         Assert.Equal(350m, booking.GetBalanceDue(payments));
-        successful.Status = PayStatusEnum.Paid;
-        successful.Amount = 400;
+        payments[3] = Payment.Create(new Money(400, "CAD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
         Assert.Equal(-50m, booking.GetBalanceDue(payments));
         Assert.Equal(BookingSettlementStatus.FullyPaid, booking.GetSettlementStatus(payments));
-        successful.Currency = "USD";
+        payments[3] = Payment.Create(new Money(400, "USD"), new DateTime(2027, 1, 1), 42, PayStatusEnum.Paid);
         UnchangedAfter<ArgumentException>(booking, () => booking.GetBalanceDue(payments));
         UnchangedAfter<ArgumentException>(booking, () => booking.GetSettlementStatus(payments));
     }

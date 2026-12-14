@@ -7,7 +7,6 @@ public class Booking
     public int Id { get; private set; }
 
     public Money TotalPrice { get; private set; }
-
     public StayDates StayDates {get; private set; }
     public GuestCounts GuestDetails {get; private set; }
 
@@ -101,9 +100,8 @@ public class Booking
         decimal netPaid = 0;
         foreach (var payment in payments.Where(payment => payment.BookingId == Id && payment.Status == PayStatusEnum.Paid))
         {
-            var paidAmount = new Money(payment.Amount, payment.Currency);
-            EnsureCurrency(paidAmount);
-            netPaid += paidAmount.Amount;
+            EnsureCurrency(payment.Amount);
+            netPaid += payment.Amount.Amount;
         }
 
         return TotalPrice.Amount - netPaid;
@@ -237,57 +235,4 @@ public class Booking
 
     #endregion
 
-}
-public sealed record Money
-{
-    public decimal Amount { get; }
-    public string Currency { get; }
-
-    public Money(decimal amount, string currency)
-    {
-        if (amount < 0)
-            throw new ArgumentException("Amount cannot be negative.", nameof(amount));
-
-        if (string.IsNullOrWhiteSpace(currency))
-            throw new ArgumentException("Currency cannot be null or whitespace.", nameof(currency));
-
-        Amount = amount;
-        var normalized = currency.Trim().ToUpperInvariant();
-        if (normalized.Length != 3 || normalized.Any(character => character is < 'A' or > 'Z'))
-            throw new ArgumentException("Currency must be a three-letter code.", nameof(currency));
-
-        Currency = normalized;
-    }
-}
-public sealed record GuestCounts
-{
-    public int Adults { get; }
-    public int Children { get; } 
-
-    public GuestCounts(int adults, int children)
-    {
-        if (adults < 1)
-            throw new ArgumentException("At least one adult is required for a booking.");
-
-        if(children < 0)
-            throw new ArgumentException("Number of children cannot be negative.");
-
-        Adults = adults;
-        Children = children;
-    }
-}
-public sealed record StayDates
-{
-    public DateTime CheckIn { get; }
-    public DateTime CheckOut { get; }
-    public int Nights => (CheckOut.Date - CheckIn.Date).Days;
-
-    public StayDates(DateTime checkIn, DateTime checkOut)
-    {
-        if (checkIn.Date >= checkOut.Date)
-            throw new ArgumentException("Check-out must be on a later calendar date than check-in.");
-
-        CheckIn = checkIn;
-        CheckOut = checkOut;
-    }
 }
