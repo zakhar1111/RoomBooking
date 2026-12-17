@@ -14,6 +14,54 @@ public class Room
     public int RoomTypeId { get; private  set; }   //FK
     public int HotelId { get; private  set; }      //FK
 
+    #region Commands
+    public void UpdateRoomNumberDetails(RoomNumberDetails newRoomNumberDetails)
+    {
+        ArgumentNullException.ThrowIfNull(newRoomNumberDetails, nameof(newRoomNumberDetails));
+        RoomNumberDetails = newRoomNumberDetails;
+    }
+    public void ChangeRoomType(int newRoomTypeId)
+    {
+        if (newRoomTypeId <= 0)
+        {
+            throw new ArgumentException("Room type ID must be positive.", nameof(newRoomTypeId));
+        }
+        RoomTypeId = newRoomTypeId;
+    }
+    #endregion
+
+    #region Invariants
+    private static void ValidateHousekeepingStatus(HousekeepingStatus newStatus)
+    {
+        if(!Enum.IsDefined(typeof(HousekeepingStatus), newStatus))
+        {
+            throw new ArgumentException("Invalid housekeeping status.", nameof(newStatus));
+        }
+    }
+    private static void ValidateOperationalStatus(RoomOperationalStatus newStatus)
+    {
+        if(!Enum.IsDefined(typeof(RoomOperationalStatus), newStatus))
+        {
+            throw new ArgumentException("Invalid operational status.", nameof(newStatus));
+        }
+    }
+    private static void ValidateRoomTypeId(int newRoomTypeId)
+    {
+        if (newRoomTypeId <= 0)
+        {
+            throw new ArgumentException("Room type ID must be positive.", nameof(newRoomTypeId));
+        }
+    }
+    private static void ValidateHotelId(int newHotelId)
+    {
+        if (newHotelId <= 0)
+        {
+            throw new ArgumentException("Hotel ID must be positive.", nameof(newHotelId));
+        }
+    }
+    #endregion
+
+    #region Factory Method
     private Room() { } // EF Core requires a parameterless constructor for entity types
     public static Room Create(
         RoomNumberDetails roomNumberDetails, 
@@ -23,17 +71,10 @@ public class Room
         int hotelId)
     {
         ArgumentNullException.ThrowIfNull(roomNumberDetails, nameof(roomNumberDetails));
-        ArgumentNullException.ThrowIfNull(housekeepingStatus, nameof(housekeepingStatus));
-        ArgumentNullException.ThrowIfNull(operationalStatus, nameof(operationalStatus));
-
-        if (roomTypeId <= 0)
-        {
-            throw new ArgumentException("Room type ID must be positive.", nameof(roomTypeId));
-        }
-        if (hotelId <= 0)
-        {
-            throw new ArgumentException("Hotel ID must be positive.", nameof(hotelId));
-        }
+        ValidateHousekeepingStatus(housekeepingStatus);
+        ValidateOperationalStatus(operationalStatus);
+        ValidateRoomTypeId(roomTypeId);
+        ValidateHotelId(hotelId);
 
         return new Room
         {
@@ -44,24 +85,40 @@ public class Room
             HotelId = hotelId
         };
     }
-}
+    #endregion
 
-public record RoomNumberDetails
-{
-    public int Number { get; }
-    public int Floor { get;  }
-    public RoomNumberDetails(int number, int floor)
+    #region FSM
+    public void MarkAsCleaned()
     {
-        if (number <= 0)
+        if (HousekeepingStatus != HousekeepingStatus.Dirty)
         {
-            throw new ArgumentException("Room number must be positive.", nameof(number));
+            throw new InvalidOperationException("Room can only be marked as cleaned if it is currently dirty.");
         }
-        if (floor < 0)
-        {
-            throw new ArgumentException("Floor number cannot be negative.", nameof(floor));
-        }
-
-        Number = number;
-        Floor = floor;
+        HousekeepingStatus = HousekeepingStatus.Clean;
     }
+    public void MarkAsDirty()
+    {
+        if (HousekeepingStatus != HousekeepingStatus.Clean)
+        {
+            throw new InvalidOperationException("Room can only be marked as dirty if it is currently clean.");
+        }
+        HousekeepingStatus = HousekeepingStatus.Dirty;
+    }
+    public void MarkAsInService()
+    {
+        if (OperationalStatus != RoomOperationalStatus.OutOfService)
+        {
+            throw new InvalidOperationException("Room can only be marked as in service if it is currently out of service.");
+        }
+        OperationalStatus = RoomOperationalStatus.InService;
+    }
+    public void MarkAsOutOfService()
+    {
+        if (OperationalStatus != RoomOperationalStatus.InService)
+        {
+            throw new InvalidOperationException("Room can only be marked as out of service if it is currently in service.");
+        }
+        OperationalStatus = RoomOperationalStatus.OutOfService;
+    }
+    #endregion
 }

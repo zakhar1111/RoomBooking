@@ -1,13 +1,13 @@
 ﻿namespace RoomBooking.Domain.Entities;
 
 public class Hotel
-{ 
+{
     public int Id { get; private set; }
     public string Name { get; private set; }
     public string Address { get; private set; }
 
-    public IReadOnlyCollection<Room> Rooms => _rooms.AsReadOnly();
-    private readonly List<Room> _rooms = new List<Room>();
+    //public IReadOnlyCollection<Room> Rooms => _rooms.AsReadOnly();
+    //private readonly List<Room> _rooms = new List<Room>();
 
     private Hotel() { } // EF Core requires a parameterless constructor for entity types    
 
@@ -27,11 +27,5 @@ public class Hotel
             Name = name,
             Address = address
         };
-    }
-
-    public void AddRoom(Room room)
-    {
-        ArgumentNullException.ThrowIfNull(room, nameof(room));
-        _rooms.Add(room);
     }
 }
