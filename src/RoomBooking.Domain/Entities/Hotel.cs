@@ -6,26 +6,26 @@ public class Hotel
     public string Name { get; private set; }
     public string Address { get; private set; }
 
-    //public IReadOnlyCollection<Room> Rooms => _rooms.AsReadOnly();
-    //private readonly List<Room> _rooms = new List<Room>();
-
-    private Hotel() { } // EF Core requires a parameterless constructor for entity types    
+    private Hotel(string name, string address)
+    {
+        Name = name;
+        Address = address;
+    }
 
     public static Hotel Create(string name, string address)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("Hotel name cannot be null or empty.", nameof(name));
-        }
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            throw new ArgumentException("Hotel address cannot be null or empty.", nameof(address));
-        }
+        return new Hotel(ValidateText(name, nameof(name)), ValidateText(address, nameof(address)));
+    }
 
-        return new Hotel
-        {
-            Name = name,
-            Address = address
-        };
+    public void Rename(string name) => Name = ValidateText(name, nameof(name));
+
+    public void ChangeAddress(string address) => Address = ValidateText(address, nameof(address));
+
+    private static string ValidateText(string value, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("Hotel details cannot be null or blank.", parameterName);
+
+        return value.Trim();
     }
 }

@@ -6,8 +6,6 @@ public class Room
 {
     public int Id { get; private  set; }
     public RoomNumberDetails RoomNumberDetails { get; private  set; }
-    //public int Number { get; set; }
-    //public int Floor { get; set; }
 
     public HousekeepingStatus HousekeepingStatus { get; private  set; }
     public RoomOperationalStatus OperationalStatus { get; private  set; }
@@ -22,10 +20,7 @@ public class Room
     }
     public void ChangeRoomType(int newRoomTypeId)
     {
-        if (newRoomTypeId <= 0)
-        {
-            throw new ArgumentException("Room type ID must be positive.", nameof(newRoomTypeId));
-        }
+        ValidateRoomTypeId(newRoomTypeId);
         RoomTypeId = newRoomTypeId;
     }
     #endregion
@@ -62,7 +57,15 @@ public class Room
     #endregion
 
     #region Factory Method
-    private Room() { } // EF Core requires a parameterless constructor for entity types
+    private Room(RoomNumberDetails roomNumberDetails, HousekeepingStatus housekeepingStatus,
+        RoomOperationalStatus operationalStatus, int roomTypeId, int hotelId)
+    {
+        RoomNumberDetails = roomNumberDetails;
+        HousekeepingStatus = housekeepingStatus;
+        OperationalStatus = operationalStatus;
+        RoomTypeId = roomTypeId;
+        HotelId = hotelId;
+    }
     public static Room Create(
         RoomNumberDetails roomNumberDetails, 
         HousekeepingStatus housekeepingStatus, 
@@ -76,14 +79,7 @@ public class Room
         ValidateRoomTypeId(roomTypeId);
         ValidateHotelId(hotelId);
 
-        return new Room
-        {
-            RoomNumberDetails = roomNumberDetails,
-            HousekeepingStatus = housekeepingStatus,
-            OperationalStatus = operationalStatus,
-            RoomTypeId = roomTypeId,
-            HotelId = hotelId
-        };
+        return new Room(roomNumberDetails, housekeepingStatus, operationalStatus, roomTypeId, hotelId);
     }
     #endregion
 
