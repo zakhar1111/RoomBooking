@@ -104,9 +104,36 @@ date-based reservation availability is separate.
   feature may be removed: there is no publication/readiness lifecycle in this task.
 - All configuration changes are allowed at any time under the sandbox policy. Bed
   and feature reference existence must be checked externally; the aggregate validates
-  positive identity values only. Reference catalog maintenance is a separate task.
+  positive identity values only. Reference catalogs are maintained independently.
 - Missing entries, duplicate additions, invalid inputs, and rejected updates leave
   configuration unchanged. IDs remain integers assigned by persistence.
+
+## Reference catalogs and extras
+
+- BedType, Feature, and Extra are independently maintained shared catalogs in this
+  sandbox, not children of Hotel or RoomType. Hotel-specific catalogs are deferred.
+- Create(id, name, ...) requires a supplied positive integer ID, preserving the
+  existing Extra factory convention. The caller allocates unique catalog IDs before
+  creation; these factories do not generate identities. This differs from Hotel,
+  Room, Guest, and RoomType whose new instances have zero IDs until persistence.
+  Catalog IDs cannot be changed through the public API.
+- Names must be nonblank and are trimmed at their edges; internal whitespace and
+  case are preserved. Rename follows the same validation. Repeating a valid name is
+  allowed. Duplicate display names across different identities are allowed; catalog
+  references use IDs. Unique-name enforcement would require a separate policy.
+- Extra.Price is immutable Money per chargeable unit, with nonnegative amounts
+  including zero. ChangePrice may change amount and currency for future purchases.
+  BookingExtra.UnitPrice retains the agreed Money and is not updated by the catalog.
+- The caller calculates chargeable units: examples include person-nights for
+  breakfast, vehicle-nights for parking, consumed units for minibar, and one unit
+  for a booking-level privilege. These are examples rather than inferred formulas.
+  AddExtra receives the computed positive quantity; no automatic billing calculation
+  or pricing-unit enum is introduced here.
+- Catalog renames preserve associations. New purchases still require the booking's
+  currency to match the offered price. Record existence, unique identity allocation,
+  and future deletion restrictions are external consistency concerns.
+- No deletion, activation, or retirement lifecycle is introduced. Rejected updates
+  preserve existing state. Catalog maintenance does not mutate RoomType or Booking.
 
 ## Persistence and tests
 
