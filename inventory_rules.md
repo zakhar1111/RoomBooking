@@ -24,6 +24,29 @@ booking rules; they do not establish production hotel policies.
   valid value is allowed. Rejected updates preserve both identity and details.
 - Structured address validation is deferred. No public setter changes identity.
 
+## Guest details and contact history
+
+- Guest is a separate profile referenced by Booking.GuestId. Create requires a
+  nonblank name, Email, and Phone. Names are trimmed at the edges; internal spacing
+  and case are retained. Rename, ChangeEmail, ChangePhone, and UpdateContactDetails
+  validate before mutation. Repeating valid values is allowed; identity is stable.
+- Email and Phone are sealed immutable value objects with value equality. Email
+  trims outer whitespace and uses .NET MailAddress syntax validation for one bare
+  address. Display names and embedded whitespace are rejected. The domain part is
+  lowercased; local-part case is preserved. No deliverability verification or
+  mailbox uniqueness is implied; this is a sandbox syntax policy.
+- Phone uses an international-format sandbox policy: explicit leading +, followed
+  by 8 to 15 ASCII digits, with the first digit nonzero. Spaces, hyphens, parentheses,
+  and periods are ignored as formatting. Local numbers without country codes,
+  letters, extensions, and other punctuation are rejected. Country-code assignment,
+  actual number validity, and ownership verification are not checked.
+- Guest profile changes do not mutate Booking or change its GuestId. Bookings
+  contain no historical name/contact snapshot. Looking up their GuestId resolves
+  the current profile, including updates. Preserving contact details as they were
+  at purchase requires a future explicit snapshot design; it is not guaranteed here.
+- Application code checks that a booking's guest reference exists. Domain tests do
+  not require persistence or an external email/phone service.
+
 ## Room identification and configuration
 
 - RoomNumberDetails is an immutable value object. Number is a positive integer;
